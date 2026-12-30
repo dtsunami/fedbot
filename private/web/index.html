@@ -1,0 +1,75 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Fedbot</title>
+  <link rel="stylesheet" href="/app.css">
+  <script src="/app.js" defer></script>
+</head>
+<body>
+  <header>
+    <h1>Fedbot <span id="year"></span></h1>
+    <span id="demo" class="tag" hidden>Demo: canned replies</span>
+    <span class="spacer"></span>
+    <span id="worker-status" role="status"></span>
+    <button id="worker-toggle" class="quiet" hidden></button>
+    <button id="lock" class="quiet" hidden>Lock</button>
+  </header>
+  <p id="message" role="alert" hidden></p>
+
+  <main id="gate" hidden>
+    <form id="gate-form" class="card narrow">
+      <h2 id="gate-title"></h2>
+      <p id="gate-help"></p>
+      <label>Passphrase <input id="passphrase" type="password" autocomplete="off" required></label>
+      <label id="again-row">Repeat passphrase <input id="again" type="password" autocomplete="off"></label>
+      <button id="gate-submit"></button>
+    </form>
+  </main>
+
+  <main id="work" hidden>
+    <section class="card" aria-labelledby="docs-title">
+      <h2 id="docs-title">Documents</h2>
+      <label id="drop" class="drop">
+        <strong>Add a W-2 or 1099 photo</strong>
+        <span>JPEG or PNG. Photos stay in memory and are deleted once confirmed.</span>
+        <input id="file" type="file" accept="image/jpeg,image/png" multiple>
+      </label>
+      <div id="pending"></div>
+      <div id="review" class="review" hidden>
+        <img id="photo" alt="Document being reviewed">
+        <form id="fields-form">
+          <div class="row">
+            <label>Form <select id="form-type"></select></label>
+            <label>Tax year <input id="form-year" inputmode="numeric"></label>
+          </div>
+          <div id="fields"></div>
+          <div class="row">
+            <button id="read" type="button" class="quiet">Read photo</button>
+            <button id="discard" type="button" class="quiet">Discard</button>
+            <button>Confirm values</button>
+          </div>
+        </form>
+      </div>
+    </section>
+
+    <section class="card" aria-labelledby="draft-title">
+      <h2 id="draft-title">Draft return</h2>
+      <label>Filing status <select id="status"></select></label>
+      <ul id="docs"></ul>
+      <dl id="lines"></dl>
+      <ul id="notes" class="notes"></ul>
+    </section>
+
+    <section class="card chat" aria-labelledby="chat-title">
+      <h2 id="chat-title">Ask about your return</h2>
+      <div id="log" aria-live="polite"></div>
+      <form id="chat-form">
+        <textarea id="chat-text" rows="2" aria-label="Message" placeholder="What are my filing options?"></textarea>
+        <button id="send">Send</button>
+      </form>
+    </section>
+  </main>
+</body>
+</html>

@@ -1,0 +1,1 @@
+"""Local-only handling of taxpayer data: encrypted vault, ID scrubbing, and sealed worker messages."""
