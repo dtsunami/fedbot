@@ -21,9 +21,9 @@ FORMAT = re.compile(
     r"<calculation>(.*?)</calculation>\s*<answer>(.+?)</answer>\s*",
     re.DOTALL,
 )
-BOXED = re.compile(r"\\boxed\{([^{}]*)\}")
+BOXED = re.compile(r"\\boxed\{([^{}]*(?:\{[^{}]*\}[^{}]*)*)\}")
 USC = re.compile(r"(\d+)\s*U\.?\s?S\.?\s?C\.?\s*§*\s*(\d+[A-Z]*(?:-\d+[A-Z]?)?)((?:\([0-9A-Za-z]+\))*)")
-CFR = re.compile(r"(\d+)\s*C\.?\s?F\.?\s?R\.?\s*§*\s*(\d+\.\d+[A-Z]*(?:\([a-z]\)(?=-))?(?:-\d+[A-Z]*)?)")
+CFR = re.compile(r"(\d+)\s*C\.?\s?F\.?\s?R\.?\s*§*\s*(\d+[A-Za-z]*\.\d+[A-Z]*(?:(?:\([0-9A-Za-z]+\))+(?=-\d))?(?:-\d+[A-Z]*)?)")
 NUMBER = re.compile(r"(?<![\w.])\d[\d,]*(?:\.\d+)?")
 TOLERANCE = Decimal(1)
 

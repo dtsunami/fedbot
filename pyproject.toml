@@ -17,7 +17,7 @@ dependencies = [
 ]
 
 [project.optional-dependencies]
-data = ["requests>=2.32"] # pull_tax_data.py
+data = ["datasets>=3.0", "pypdf>=5.0", "pyyaml>=6.0", "requests>=2.32"] # pull_tax_data.py, taxkit.taxbench, taxkit.eval_gen
 
 [project.scripts]
 fedbot = "private.__main__:main"

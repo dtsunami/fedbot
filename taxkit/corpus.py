@@ -31,9 +31,13 @@ CFR_BLOCKS = {
 
 # Chapter 1 subchapters that matter to individuals. The rest mostly cover entities.
 CORE_SUBCHAPTERS = {"A", "B", "D", "E", "N", "O", "P"}
-# Filing requirements, joint returns, due dates, penalties, marital status, and foreign reporting.
+# Gift tax (Subtitle B, Chapter 12) and employee FICA / wage withholding (Subtitle C, Chapters 21 & 24).
+SECONDARY_SUBTITLE_B_CHAPTERS = {"12"}
+SECONDARY_SUBTITLE_C_CHAPTERS = {"21", "24"}
+# Filing requirements, W-2/1099 receipts, joint returns, due dates, penalties, burden of proof, definitions/residency.
 CORE_SUBTITLE_F = {
-    "6012", "6013", "6015", "6017", "6072", "6081", "6151", "6651", "6654", "6662", "7703",
+    "6012", "6013", "6015", "6017", "6041", "6051", "6072", "6081", "6151", "6651", "6654", "6662",
+    "7491", "7701", "7703",
     "6038", "6038D", "6039F", "6046", "6046A", "6048", "6677",
 }
 CORE_USC31 = {"5314", "5321", "5322"}
@@ -150,13 +154,18 @@ def usc_sections(e: ET.Element, path: tuple = ()) -> Iterator[tuple[ET.Element, 
 
 def usc26_scope(num: str, path: tuple) -> str | None:
     at = {name: value for name, value, _ in path}
-    if at.get("subtitle") == "F":
+    subtitle, chapter = at.get("subtitle"), at.get("chapter")
+    if subtitle == "F":
         return "core" if num in CORE_SUBTITLE_F else None
-    if at.get("subtitle") != "A":
+    if subtitle == "B":
+        return "secondary" if chapter in SECONDARY_SUBTITLE_B_CHAPTERS else None
+    if subtitle == "C":
+        return "secondary" if chapter in SECONDARY_SUBTITLE_C_CHAPTERS else None
+    if subtitle != "A":
         return None
-    if at.get("chapter") in {"2", "2A"}:
+    if chapter in {"2", "2A"}:
         return "core"
-    if at.get("chapter") != "1":
+    if chapter != "1":
         return None
     return "core" if at.get("subchapter") in CORE_SUBCHAPTERS else "secondary"
 
@@ -244,9 +253,15 @@ def parse_cfr(xml: Path, title: int, scope_of, stats: Counter) -> list[dict]:
 
 def cfr26_scope(statutes: dict[str, str]):
     def scope_of(num: str) -> tuple[str | None, str | None]:
-        m = re.match(r"(?:1|301)\.(\d+[A-Z]*)", num)
-        ident = f"/us/usc/t26/s{m.group(1)}" if m else None
-        return (statutes[ident], ident) if ident in statutes else (None, None)
+        m = re.match(r"(?:1|15a|301)\.(\d+[A-Z]*)", num)
+        if not m:
+            return None, None
+        sec = m.group(1)
+        for cand in (sec, sec.rstrip("ABCDEFGHIJKLMNOPQRSTUVWXYZ")):
+            ident = f"/us/usc/t26/s{cand}"
+            if ident in statutes:
+                return statutes[ident], ident
+        return None, None
 
     return scope_of
 

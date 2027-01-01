@@ -30,7 +30,7 @@ class WorkerError(Exception):
     """The worker is not running or could not answer."""
 
 
-DEFAULT_LORA = "muse_glimmer_30b_fedbot_v1"
+DEFAULT_LORA = "muse_glimmer_30b_fedbot_v3"
 
 
 class ModalWorker:

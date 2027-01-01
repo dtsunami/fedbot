@@ -73,11 +73,13 @@ Use Group Relative Policy Optimization (GRPO) on 5k–10k held-out programmatic 
 
 ---
 
-## 5. Evaluation Suite (`eval/`)
-1. **CPA / EA Benchmark Holdout:** Multiple-choice and free-response questions modeled on IRS Enrolled Agent (SEE Part 1: Individuals) and CPA REG exams.
-2. **Citation Hallucination Rate (CHR):** Percentage of generated `§` citations that fail existence or title/section lookup against official House OLRC XML.
-3. **Numerical Exactness (Pass@1):** Exact dollar accuracy on multi-step AGI, taxable income, capital gains netting, AMT, and credit phase-out problems.
-4. **Temporal Generalization Test:** Swap the system prompt's tax-year inflation table (e.g., 2024 vs. 2026 brackets) on identical taxpayer profiles to verify the model computes from injected tables rather than memorized weights.
+## 5. Evaluation Suite (`data/eval/` — see [`eval.md`](eval.md) for full plan, live status & runbooks)
+1. **Held-Out Dual-Table & OOD Topic Benchmarks (`test500` & `test480_v3` — `taxkit.eval`, `taxkit.v3`):** Unseen phrasings across all topics, dual synthetic tax-year tables (`2091` & `2092`) to defeat memorized thresholds, and 100% held-out OOD topics (`wash_sale` in `v1`, `niit` in `v3`).
+2. **External Open-Ended Rubric Benchmark (`accordance-ai/TaxBench` — `taxkit.taxbench`):** `22` U.S. individual (`114` total) multi-issue tax memos evaluated in `--mode tools` (`search`, `read_law`, `calc` + `data/values/2025.json`) and `--mode bare`, graded with paired `DeepSeek-V4.1-Flash-1214` rubric judging + zero-tolerance USC/CFR citation verification.
+3. **Unified Multi-Track & Statistical Benchmark (`hybrid_tax_eval` — `taxkit.eval_gen` / `build_tax_eval.py`):**
+   * **Track 1 (`1_unstructured_form_prep`):** Official IRS VITA/TCE Form 6744 scenarios (`f6744_2026.pdf`), IRS Statistics of Income (`22zpallagi.csv`) empirically stratified 2025 households, $\pm 5\%$ statutory cliff-boundary households, and paired $+\$100$ wage perturbations.
+   * **Track 2 (`2_statutory_calculation`):** `500` deterministic statutory input/output cases mined from `PolicyEngine/policyengine-us` (`gov/irs/**/*.yaml`).
+   * **Three Statistical Grading Dimensions:** (A) Empirical benefit take-up calibration vs. IRS SOI priors + 1D Wasserstein-1 & KL/JS liability drift; (B) Cliff-boundary Brier score & Effective Marginal Tax Rate (EMTR) jump accuracy; (C) Multi-label form-routing confusion matrix (Exact-Match & Micro/Macro F1) isolating routing errors from Form 1040 line-item arithmetic.
 
 ---
 

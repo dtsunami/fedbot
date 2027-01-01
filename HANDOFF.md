@@ -64,6 +64,9 @@ Inspecting all 16 items where stock passed and `fedbot_v1` failed (`data/eval/te
 - `taxkit/teacher.py` — cost-capped `DeepSeek-V4.1-Flash-1214` (`4xB200`) batch rollout runner + inline `<think>` splitter + dual-table verifier (`1,459 / 1,500` verified in `17.9 min`, `~$8.96`).
 - `taxkit/mix.py` — builds `data/sft_glimmer_fedbot_v1.jsonl` (`1,459` stratified Fedbot rows + `174` Baffle `bf_ops`/`tx` replay rows = `1,633` rows) with zero-leakage assertions against `test.jsonl` and `ut_det_75.jsonl`.
 - `taxkit/eval.py` — paired `1xB200` evaluation runner & McNemar/normal-CI grader (`data/eval/test500/report_*.json`).
+- `taxkit/v3.py`, `taxkit/tools.py`, `taxkit/search.py`, `taxkit/harness.py` — 12-topic multi-turn 3-op `fb_ops` (`search`, `read_law`, `calc`) pipeline holding out `niit` (`test480_v3`), E2EE Modal rollout harness, and `data/sft_glimmer_fedbot_v3.jsonl` (`1,200` rows).
+- `taxkit/taxbench.py` — external OOD evaluation harness for `accordance-ai/TaxBench` (`22` U.S. individual + `92` entity/state/international rows) in `--mode tools` and `--mode bare` with paired DeepSeek-V4.1 rubric judging + deterministic citation verification.
+- `taxkit/eval_gen.py` & `build_tax_eval.py` — unified multi-track tax benchmark (`data/eval/hybrid_tax_eval/hybrid_tax_eval.jsonl`: IRS VITA Form 6744 scenarios, IRS SOI `22zpallagi.csv` empirically weighted households, $\pm 5\%$ statutory cliff-boundary & $+\$100$ wage EMTR perturbation pairs, and `500` PolicyEngine US IRS statutory YAML cases) + statistical grader (`eval.md`).
 
 ### C. Fedbot Private Local Web App & E2EE Modal Worker (`fedbot/private/`, `fedbot/modal_worker.py`)
 - `private/vault.py` — `Argon2id` + `XChaCha20-Poly1305` local vault (`~/.fedbot/vault.enc`), `RLock`-synchronized, scrubbing SSNs/EINs/TINs/account numbers into typed `@id:*` placeholders.

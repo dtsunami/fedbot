@@ -39,7 +39,20 @@ from .teacher import (
 EVALS = Path("data/eval")
 DEFAULT_MODEL = "meta-models/Muse-Glimmer-1.5-30B"
 DEFAULT_GPU = "1xb200"
-GPU_USD_PER_HOUR = {"1xb200": 7.49, "b200": 7.49, "1xh200": 4.99, "1xb300": 8.99, "4xb200": 29.96}
+GPU_USD_PER_HOUR = {
+    "1xh100": 3.95,
+    "h100": 3.95,
+    "2xh100": 7.90,
+    "4xh100": 15.80,
+    "1xh200": 4.99,
+    "4xh200": 19.96,
+    "1xb200": 7.49,
+    "b200": 7.49,
+    "2xb200": 14.98,
+    "4xb200": 29.96,
+    "1xb300": 8.99,
+    "4xb300": 35.96,
+}
 
 
 def prepare_eval(eval_dir: Path, limit: int = 0) -> dict[str, Any]:
@@ -83,7 +96,9 @@ def run_eval(
     lora: str = "",
     gpu: str = DEFAULT_GPU,
     max_usd: float = 6.0,
-    concurrency: int = 32,
+    concurrency: int = 64,
+    max_tokens: int = 32768,
+    fresh: bool = False,
     dry_run: bool = False,
 ) -> int:
     prompts = (eval_dir / "prompts.jsonl").resolve()
@@ -101,8 +116,9 @@ def run_eval(
         "--teachers-json", json.dumps([teacher_spec]),
         "--samples-per-teacher", "1",
         "--concurrency", str(concurrency),
-        "--max-tokens", "12288", "--explicit-max-tokens",
+        "--max-tokens", str(max_tokens), "--explicit-max-tokens",
         "--request-timeout-s", "900",
+        *(["--no-reply-cache"] if fresh else []),
     ]
     label = f"{model}+{lora}" if lora else model
     print(f"Eval [{tag}] {len(rows)} test items on {gpu} ({label}); cap {seconds / 60:.0f} min (${max_usd:g})")
@@ -236,8 +252,10 @@ def main() -> int:
     p_run.add_argument("--model", default=DEFAULT_MODEL)
     p_run.add_argument("--lora", default="")
     p_run.add_argument("--gpu", default=DEFAULT_GPU)
-    p_run.add_argument("--concurrency", type=int, default=32)
+    p_run.add_argument("--concurrency", type=int, default=64)
+    p_run.add_argument("--max-tokens", type=int, default=32768)
     p_run.add_argument("--max-usd", type=float, required=True)
+    p_run.add_argument("--fresh", action="store_true", help="bypass Modal volume reply cache")
     p_run.add_argument("--dry-run", action="store_true")
 
     p_grd = sub.add_parser("grade")
@@ -256,7 +274,8 @@ def main() -> int:
     elif args.command == "run":
         return run_eval(
             eval_dir, args.tag, model=args.model, lora=args.lora, gpu=args.gpu,
-            max_usd=args.max_usd, concurrency=args.concurrency, dry_run=args.dry_run,
+            max_usd=args.max_usd, concurrency=args.concurrency, max_tokens=args.max_tokens,
+            fresh=args.fresh, dry_run=args.dry_run,
         )
     else:
         print(json.dumps(grade_eval(eval_dir, args.tag, baseline_tag=args.baseline), indent=2))

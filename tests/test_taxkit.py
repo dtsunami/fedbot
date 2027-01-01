@@ -68,7 +68,10 @@ class CalcTest(unittest.TestCase):
 
     def test_capital_loss_uses_short_term_first(self):
         r = self.one("capital_gains", short=-5000, long=1000, loss_limit="@tax:capital_loss.limit")
-        self.assertEqual(r, {"net": D(-4000), "deductible_loss": D(3300), "carry_short": D(700), "carry_long": D(0)})
+        self.assertEqual(
+            r,
+            {"net": D(-4000), "deductible_loss": D(3300), "carry_short": D(700), "carry_long": D(0), "carry_total": D(700)},
+        )
 
     def test_home_sale(self):
         args = {"gain": 100000, "months_owned": 30, "used_exclusion_recently": False, "limit": "@tax:home_sale.limit.single"}
@@ -160,11 +163,12 @@ class CorpusTest(unittest.TestCase):
         self.assertEqual(stats["skipped_repealed"], 1)
 
     def test_regulation_links_to_statute(self):
-        scope = corpus.cfr26_scope({"/us/usc/t26/s121": "core"})
+        scope = corpus.cfr26_scope({"/us/usc/t26/s121": "core", "/us/usc/t26/s170": "core"})
         rows, stats = self.parse(CFR_XML, corpus.parse_cfr, scope)
         self.assertEqual(rows[0]["text"], "(a) General. Text.\n[IMAGE a.gif]")
         self.assertEqual((rows[0]["statute"], rows[0]["has_image"]), ("/us/usc/t26/s121", True))
         self.assertEqual(stats["skipped_reserved"], 1)
+        self.assertEqual(scope("1.170A-11"), ("core", "/us/usc/t26/s170"))
 
 
 if __name__ == "__main__":

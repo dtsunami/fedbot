@@ -13,7 +13,7 @@ from baffle_modal.model_specs import get_model_family_spec
 from baffle_modal.vllm_runtime import compute_host_memory_mib
 
 MODEL = "meta-models/Muse-Glimmer-1.5-30B"
-DEFAULT_LORA = "muse_glimmer_30b_fedbot_v1"
+DEFAULT_LORA = "muse_glimmer_30b_fedbot_v3"
 IDLE_SECONDS = 600
 
 app = modal.App("fedbot-private")

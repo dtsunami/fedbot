@@ -101,6 +101,13 @@ class ReviewTest(unittest.TestCase):
         question = "Wages $50,000 and interest $2,000."
         self.assertEqual(stray_dollars("Income is $52,000.", question), [])
         self.assertEqual(stray_dollars("Deduct $15,000.", question), ["15000"])
+        quoted = (
+            "<issue>Exclusion.</issue>"
+            "<authority>26 U.S.C. § 121(b)(1) caps the exclusion at $250,000.</authority>"
+            "<calculation>Use @tax:home_sale.limit.single.</calculation>"
+            "<answer>\\boxed{@calc:sale.taxable}</answer>"
+        )
+        self.assertEqual(stray_dollars(quoted, question), [])
 
 
 class RunCappedTest(unittest.TestCase):

@@ -24,7 +24,7 @@ from pathlib import Path
 from typing import Any
 
 from .calc import format_ops
-from .grade import grade, load_index
+from .grade import FORMAT, grade, load_index
 from .items import CLEAN, OUT as ITEMS, cite_text, synthetic_table
 
 RUNS = Path("data/teacher")
@@ -42,9 +42,12 @@ total(values) -> number
 subtract(a, b, floor_zero=false) -> number
 standard_deduction(base, additional=0, additional_count=0) -> number
 income_tax(taxable, brackets) -> number
+stacked_ltcg_tax(ordinary_taxable, preferential_gain, brackets) -> number
+self_employment_tax(net_profit, wage_base, w2_wages=0, net_earnings_factor=0.9235, oasdi_rate=0.124, hi_rate=0.029) -> {net_earnings, se_tax, deductible_half}
+niit_tax(magi, net_investment_income, threshold, rate=0.038) -> {base, tax}
 capital_gains(short, long, loss_limit, carry_short=0, carry_long=0) -> {net, deductible_loss, carry_short, carry_long}; losses are negative, carryovers positive
 home_sale(gain, months_owned, months_used, used_exclusion_recently, limit) -> {excluded, taxable, check_partial_exclusion}
-wash_sale(loss, shares_sold, replacement_shares) -> {disallowed, allowed, basis_increase}; loss is positive, and replacement_shares counts only shares bought within 30 days before or after the sale
+wash_sale(loss, shares_sold, replacement_shares, days_between=null) -> {disallowed, allowed, basis_increase}; loss is positive, and replacement_shares counts shares bought (zeroed automatically if abs(days_between) > 30)
 fbar(max_balances, threshold) -> {aggregate, required}"""
 
 SYSTEM = """\
@@ -136,16 +139,21 @@ def prepare(run: Path, count: int) -> None:
 
 
 def stray_dollars(text: str, question: str) -> list[str]:
-    """Dollar amounts of $1,000 or more that are neither in the question nor a sum or difference of its amounts."""
+    """Dollar amounts of $1,000 or more in `<calculation>`/`<answer>` not derived from `question`.
+
+    Statutory summaries in `<authority>` (e.g. quoting 26 U.S.C. § 121(b)(1)) are excluded when 4-tag
+    format matches so verbatim statutory quotes do not false-fail dual-table `@tax:` answers.
+    """
 
     def amounts(s: str) -> set[Decimal]:
         return {Decimal(a.replace(",", "")) for a in DOLLARS.findall(s)}
 
+    checked = f"{m.group(3)}\n{m.group(4)}" if (m := FORMAT.fullmatch(text)) else text
     given = amounts(question)
     known = given | {sum(given, Decimal(0))}
     for a, b in combinations(given, 2):
         known |= {a + b, abs(a - b)}
-    return sorted(str(a) for a in amounts(text) - known if a >= 1000)
+    return sorted(str(a) for a in amounts(checked) - known if a >= 1000)
 
 
 def check_prompts(prompts: list[dict[str, Any]]) -> None:
@@ -161,14 +169,28 @@ def request_errors(replies: list[dict[str, Any]]) -> Counter[str]:
     return Counter(r[:300] for r in reasons if r.startswith(("http_", "err:")))
 
 
+_THINK_TAG_RE = re.compile(r"</?think>", re.IGNORECASE)
+
+
+def split_inline_text_thinking(raw_text: str, raw_thinking: str = "") -> tuple[str, str]:
+    """Split inline `<think>...</think>` (including prefilled `<think>` without opening tag) into `(visible, thinking)`."""
+    text = str(raw_text or "")
+    thinking = str(raw_thinking or "").strip()
+    if "</think>" in text:
+        raw_think, post = text.rsplit("</think>", 1)
+        inline_think = _THINK_TAG_RE.sub("", raw_think).strip()
+        text = post
+        if not thinking:
+            thinking = inline_think
+        elif inline_think and inline_think not in thinking:
+            thinking = f"{thinking}\n{inline_think}".strip()
+    thinking = _THINK_TAG_RE.sub("", thinking).strip()
+    return text.strip(), thinking
+
+
 def split_thinking(cand: dict[str, Any]) -> tuple[str, str]:
     """Return `(visible_text, reasoning_text)`, splitting inline `<think>...</think>` when needed."""
-    text = str(cand.get("text") or "")
-    thinking = str(cand.get("thinking") or "").strip()
-    if not thinking and "</think>" in text:
-        raw_think, text = text.split("</think>", 1)
-        thinking = re.sub(r"^\s*<think>\s*", "", raw_think, flags=re.IGNORECASE).strip()
-    return text.strip(), thinking
+    return split_inline_text_thinking(str(cand.get("text") or ""), str(cand.get("thinking") or ""))
 
 
 def review(cand: dict[str, Any], item: dict[str, Any], tables: list, index: set[str]) -> str:
@@ -288,34 +310,46 @@ def stop_app(app_id: str) -> None:
     if not app_id:
         print("WARNING: no Modal app ID seen. Check `modal app list` for a running app.", flush=True)
         return
-    try:
-        res = subprocess.run(
-            [modal_python(), "-W", "ignore", "-m", "modal", "app", "stop", "-y", app_id],
-            capture_output=True, text=True, timeout=60,
-        )
-        stopped = res.returncode == 0
-    except (OSError, subprocess.TimeoutExpired):
-        stopped = False
+    # Isolate cleanup child in its own Windows process group so a second Ctrl+C does not abort cloud teardown.
+    flags = getattr(subprocess, "CREATE_NEW_PROCESS_GROUP", 0) if os.name == "nt" else 0
+    stopped = False
+    for _ in range(2):
+        try:
+            res = subprocess.run(
+                [modal_python(), "-W", "ignore", "-m", "modal", "app", "stop", "-y", app_id],
+                capture_output=True,
+                text=True,
+                timeout=45,
+                creationflags=flags,
+            )
+            stopped = res.returncode == 0
+            break
+        except KeyboardInterrupt:
+            continue
+        except (OSError, subprocess.TimeoutExpired):
+            stopped = False
+            break
     print(f"Stopped {app_id}" if stopped else f"WARNING: could not stop {app_id}. Run: modal app stop -y {app_id}", flush=True)
 
 
-def launch(run: Path, samples: int, max_usd: float, dry_run: bool) -> int:
+def launch(run: Path, samples: int, max_usd: float, dry_run: bool, gpu: str = GPU) -> int:
+    rate = {"4xh100": 15.80, "4xh200": 19.96, "4xb200": 29.96}.get(gpu.lower(), USD_PER_HOUR)
     prompts, replies = (run / "prompts.jsonl").resolve(), (run / "replies.jsonl").resolve()
     rows = read_jsonl(prompts)
     check_prompts(rows)
     count = len(rows)
-    seconds = max_usd / USD_PER_HOUR * 3600
+    seconds = max_usd / rate * 3600
     cmd = [
         modal_python(), "-W", "ignore", "-m", "modal", "run", str(BAFFLE / "baffle_modal/forge_distill.py"),
         "--prompts-file", str(prompts),
         "--out-file", str(replies),
-        "--teachers-json", json.dumps([{"model": MODEL, "gpu": GPU}]),
+        "--teachers-json", json.dumps([{"model": MODEL, "gpu": gpu}]),
         "--samples-per-teacher", str(samples),
         "--concurrency", "128",
         "--max-tokens", "8192", "--explicit-max-tokens",
         "--request-timeout-s", "900",
     ]
-    print(f"{count} questions x {samples} replies on {GPU}; stops after {seconds / 60:.0f} min (${max_usd:g})")
+    print(f"{count} questions x {samples} replies on {gpu}; stops after {seconds / 60:.0f} min (${max_usd:g})")
     if dry_run:
         print(subprocess.list2cmdline(cmd))
         return 0
@@ -323,7 +357,7 @@ def launch(run: Path, samples: int, max_usd: float, dry_run: bool) -> int:
     started = time.monotonic()
     status = run_capped(cmd, BAFFLE, seconds, stop_app)
     minutes = (time.monotonic() - started) / 60
-    print(f"{status}: {minutes:.1f} min, at most about ${minutes / 60 * USD_PER_HOUR:.2f}")
+    print(f"{status}: {minutes:.1f} min, at most about ${minutes / 60 * rate:.2f}")
     if status != "ok" or not replies.is_file():
         print("No reply file. Finished replies are cached on the Modal volume, so rerunning resumes.")
         return 1
@@ -342,6 +376,7 @@ def main() -> int:
         p.add_argument("--name", required=True)
     parsers["prepare"].add_argument("--questions", type=int, default=100)
     parsers["run"].add_argument("--samples", type=int, default=4)
+    parsers["run"].add_argument("--gpu", default=GPU, help="GPU preset (4xh100 default @ $15.80/hr)")
     parsers["run"].add_argument("--max-usd", type=float, required=True)
     parsers["run"].add_argument("--dry-run", action="store_true")
     args = ap.parse_args()
@@ -353,7 +388,7 @@ def main() -> int:
     elif args.command == "run":
         if args.max_usd <= 0 or args.samples < 1:
             ap.error("--max-usd and --samples must be positive")
-        return launch(run, args.samples, args.max_usd, args.dry_run)
+        return launch(run, args.samples, args.max_usd, args.dry_run, gpu=args.gpu)
     else:
         print(json.dumps(grade_run(run), indent=2))
     return 0
